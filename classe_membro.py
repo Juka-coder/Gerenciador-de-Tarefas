@@ -1,10 +1,10 @@
+from database import conectar
+
 class Membro:
-    membros = {}  
-    
-    def __init__(self):
-        self.__nome = None
-        self.__cargo = None
-        self.tarefa = {} 
+
+    def __init__(self, nome, cargo):
+        self.__nome = nome
+        self.__cargo = cargo
 
     @property
     def nome(self):
@@ -23,16 +23,36 @@ class Membro:
         self.__cargo = value
 
     def cadastro_membros(self):
-        if self.__nome in Membro.membros:
-            print("Membro já cadastrado")
-        else:
-            Membro.membros[self.__nome] = self
-            print("Membro cadastrado com sucesso")
+        conn = conectar()
+        cursor = conn.cursor()
+
+        cursor.execute(
+            "INSERT INTO membros (nome, cargo) VALUES (%s, %s)",
+            (self.__nome, self.__cargo)
+        )
+
+        conn.commit()
+        cursor.close()
+        conn.close()
+
+        print("Membro cadastrado com sucesso")
 
     def listar_tarefas(self, nome_usuario):
-        if self.__nome.lower() == nome_usuario.lower():
-            print(f"\nTarefas de {self.__nome}:")
-            for t in self.tarefa.values():
-                print(f" - {t.titulo} [{t.status}]")
-        else:
-            print(f"O nome '{nome_usuario}' não corresponde a este membro.")
+        conn = conectar()
+        cursor = conn.cursor()
+
+        cursor.execute("""
+            SELECT t.titulo, t.status
+            FROM tarefas t
+            JOIN membros m ON t.membro_id = m.id
+            WHERE m.nome = %s
+        """, (nome_usuario,))
+
+        tarefas = cursor.fetchall()
+
+        print(f"\nTarefas de {nome_usuario}:")
+        for t in tarefas:
+            print(f" - {t[0]} [{t[1]}]")
+
+        cursor.close()
+        conn.close()

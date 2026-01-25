@@ -1,9 +1,7 @@
 from classe_membro import Membro
 from tarefa import Tarefa
 from tarefaPrioritaria import TarefaPrioritaria
-
-membros = {}
-tarefas = {}
+from database import conectar
 
 while True:
     print("\n" + "=" * 35)
@@ -31,105 +29,186 @@ while True:
             print("Nome inválido!")
             continue
 
-        if nome in membros:
+        conn = conectar()
+        cursor = conn.cursor()
+
+        cursor.execute("SELECT id FROM membros WHERE nome = %s", (nome,))
+        if cursor.fetchone():
             print("Membro já cadastrado.")
+            cursor.close()
+            conn.close()
             continue
 
-        m = Membro()
-        m.nome = nome
-        m.cargo = cargo
-        m.cadastro_membros()
-        membros[nome] = m
+        cursor.execute(
+            "INSERT INTO membros (nome, cargo) VALUES (%s, %s)",
+            (nome, cargo)
+        )
+
+        conn.commit()
+        cursor.close()
+        conn.close()
+
+        print("Membro cadastrado com sucesso.")
 
     elif escolha == 2:
-        print("TIPO DE TAREFA: \n[1] NORMAL \n[2] PRIORITÁRIA")
+        print("TIPO DE TAREFA:")
+        print("[1] NORMAL")
+        print("[2] PRIORITÁRIA")
+
         try:
-            escolha2 = int(input("Escolha uma opção: "))
-            if escolha2 not in [1, 2]:
+            tipo = int(input("Escolha: "))
+            if tipo not in [1, 2]:
                 raise ValueError
         except ValueError:
             print("Escolha inválida!")
             continue
 
         titulo = input("Título da tarefa: ").strip()
-        descricao = input("Descrição da tarefa: ").strip()
-        data_entrega = input("Data de entrega [dd/mm/yyyy]: ").strip()
+        descricao = input("Descrição: ").strip()
+        data_entrega = input("Data de entrega (dd/mm/yyyy): ").strip()
 
         if not titulo:
             print("Título inválido!")
             continue
 
-        print("STATUS DA TAREFA: \n[1] PENDENTE \n[2] EM ANDAMENTO \n[3] CONCLUÍDA")
+        print("STATUS:")
+        print("[1] PENDENTE")
+        print("[2] EM ANDAMENTO")
+        print("[3] CONCLUÍDA")
+
         try:
-            escolha3 = int(input())
-            if escolha3 == 1:
-                status = "pendente"
-            elif escolha3 == 2:
-                status = "em andamento"
-            elif escolha3 == 3:
-                status = "concluída"
-            else:
-                raise ValueError
-        except ValueError:
-            print("Status inválido! Definindo como pendente.")
+            s = int(input())
+            status = {1: "pendente", 2: "em andamento", 3: "concluída"}[s]
+        except:
             status = "pendente"
 
-        nome_responsavel = input("Nome do responsável pela tarefa: ").strip()
-        if nome_responsavel not in membros:
-            print("Membro não encontrado. Cadastre o membro primeiro.")
+        nome_membro = input("Nome do responsável: ").strip()
+
+        conn = conectar()
+        cursor = conn.cursor()
+
+        cursor.execute("SELECT id FROM membros WHERE nome = %s", (nome_membro,))
+        resultado = cursor.fetchone()
+
+        if not resultado:
+            print("Membro não encontrado.")
+            cursor.close()
+            conn.close()
             continue
 
-        if escolha2 == 1:
-            tarefa_inst = Tarefa(nome_responsavel, titulo, descricao, data_entrega, status)
-        else:
-            prioridade = input("Prioridade (ex: alta, média, baixa): ").strip()
-            if not prioridade:
-                prioridade = "média"
-            tarefa_inst = TarefaPrioritaria(nome_responsavel, titulo, descricao, data_entrega, status, prioridade)
-            tarefa_inst.prioridade = prioridade
+        membro_id = resultado[0]
 
-        membros[nome_responsavel].tarefa[titulo] = tarefa_inst
-        tarefas[titulo] = tarefa_inst
-        print(f"Tarefa '{titulo}' atribuída a {nome_responsavel}.")
+        prioridade = None
+        if tipo == 2:
+            prioridade = input("Prioridade (alta, média, baixa): ").strip() or "média"
+
+        cursor.execute("""
+            INSERT INTO tarefas
+            (titulo, descricao, data_entrega, status, membro_id, prioridade)
+            VALUES (%s, %s, %s, %s, %s, %s)
+        """, (
+            titulo,
+            descricao,
+            data_entrega,
+            status,
+            membro_id,
+            prioridade
+        ))
+
+        conn.commit()
+        cursor.close()
+        conn.close()
+
+        print("Tarefa cadastrada com sucesso.")
 
     elif escolha == 3:
         titulo = input("Título da tarefa: ").strip()
-        if titulo not in tarefas:
-            print("Tarefa não encontrada.")
+
+        print("NOVO STATUS:")
+        print("[1] PENDENTE")
+        print("[2] EM ANDAMENTO")
+        print("[3] CONCLUÍDA")
+
+        try:
+            s = int(input())
+            novo_status = {1: "pendente", 2: "em andamento", 3: "concluída"}[s]
+        except:
+            print("Status inválido.")
             continue
 
-        print("STATUS DA TAREFA: \n[1] PENDENTE \n[2] EM ANDAMENTO \n[3] CONCLUÍDA")
-        try:
-            escolha4 = int(input())
-            if escolha4 == 1:
-                status = "pendente"
-            elif escolha4 == 2:
-                status = "em andamento"
-            elif escolha4 == 3:
-                status = "concluída"
-            else:
-                raise ValueError
-        except ValueError:
-            print("Status inválido! Mantendo o atual.")
-            status = tarefas[titulo].status or "pendente"
+        conn = conectar()
+        cursor = conn.cursor()
 
-        tarefas[titulo].alterar_status(titulo, status)
+        cursor.execute(
+            "UPDATE tarefas SET status = %s WHERE titulo = %s",
+            (novo_status, titulo)
+        )
+
+        if cursor.rowcount == 0:
+            print("Tarefa não encontrada.")
+        else:
+            conn.commit()
+            print("Status atualizado com sucesso.")
+
+        cursor.close()
+        conn.close()
 
     elif escolha == 4:
-        nome_usuario = input("Nome do membro: ").strip()
-        if nome_usuario in membros:
-            membros[nome_usuario].listar_tarefas(nome_usuario)
+        nome = input("Nome do membro: ").strip()
+
+        conn = conectar()
+        cursor = conn.cursor()
+
+        cursor.execute("""
+            SELECT t.titulo, t.status, t.prioridade
+            FROM tarefas t
+            JOIN membros m ON t.membro_id = m.id
+            WHERE m.nome = %s
+        """, (nome,))
+
+        tarefas = cursor.fetchall()
+
+        if not tarefas:
+            print("Nenhuma tarefa encontrada.")
         else:
-            print("Membro não encontrado.")
+            print(f"\nTarefas de {nome}:")
+            for t in tarefas:
+                if t[2]:
+                    print(f" - {t[0]} [{t[1]}] (prioridade: {t[2]})")
+                else:
+                    print(f" - {t[0]} [{t[1]}]")
+
+        cursor.close()
+        conn.close()
 
     elif escolha == 5:
-        temp = Tarefa("temp", "temp")
-        temp.gerar_relatorio(Tarefa.tarefas)
+        conn = conectar()
+        cursor = conn.cursor()
+
+        cursor.execute("""
+            SELECT 
+                COUNT(*),
+                SUM(status = 'pendente'),
+                SUM(status = 'em andamento'),
+                SUM(status = 'concluída')
+            FROM tarefas
+        """)
+
+        total, pendentes, andamento, concluidas = cursor.fetchone()
+
+        print("\nRELATÓRIO DE PROGRESSO")
+        print("-" * 30)
+        print(f"Total de tarefas: {total}")
+        print(f"Pendentes: {pendentes or 0}")
+        print(f"Em andamento: {andamento or 0}")
+        print(f"Concluídas: {concluidas or 0}")
+
+        cursor.close()
+        conn.close()
 
     elif escolha == 0:
-        print("\nSaindo do sistema. Até logo!")
+        print("Saindo do sistema.")
         break
 
     else:
-        print("\nOpção inválida. Por favor, escolha uma opção válida.")
-
+        print("Opção inválida.")
